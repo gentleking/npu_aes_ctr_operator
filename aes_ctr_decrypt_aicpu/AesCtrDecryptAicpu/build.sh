@@ -20,7 +20,7 @@ export ASCEND_AICPU_PATH=/usr/local/Ascend/ascend-toolkit/latest
 #                                 default installation path. If user defines the installation path, please modify it.
 # Uncomment and modify it when you specified installation path of Compiler.
 # export ASCEND_TENSOR_COMPILER_INCLUDE=/usr/local/Ascend/compiler/include
-export ASCEND_TENSOR_COMPILER_INCLUDE=/usr/local/Ascend/ascend-toolkit/latest/compiler/include
+export ASCEND_TENSOR_COMPILER_INCLUDE=/usr/local/Ascend/ascend-toolkit/latest/include
 
 
 # TOOLCHAIN_DIR: The path of the cross compilation tool, where "/usr/local/Ascend/toolkit/toolchain/hcc" is the
@@ -43,7 +43,7 @@ export AICPU_KERNEL_TARGET=aes_ctr_decrypt_aicpu
 export SYSTEM_INFO=openeuler_aarch64
 
 # The version of soc.
-export AICPU_SOC_VERSION=Ascend310P3
+export AICPU_SOC_VERSION=Ascend910B
 
 ###### The following logic can be used without modification ######
 

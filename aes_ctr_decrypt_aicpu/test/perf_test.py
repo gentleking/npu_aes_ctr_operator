@@ -61,7 +61,7 @@ def gen_op_json(data_size, filepath):
 
 
 def run_atc(op_json_path):
-    cmd = ["atc", "--singleop", op_json_path, "--soc_version=Ascend310P3", "--output", MODEL_DIR]
+    cmd = ["atc", "--singleop", op_json_path, "--soc_version=Ascend910B2", "--output", MODEL_DIR]
     result = subprocess.run(cmd, capture_output=True, text=True, env=ENV)
     if result.returncode != 0:
         print(f"[ERROR] ATC failed: {result.stderr[:500]}")

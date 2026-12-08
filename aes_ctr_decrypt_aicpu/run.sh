@@ -6,7 +6,7 @@ AICPU_DIR=$PROJECT_DIR/AesCtrDecryptAicpu
 TEST_DIR=$PROJECT_DIR/test
 BUILD_DIR=$AICPU_DIR/build_out
 
-SOC_VERSION=Ascend310P3
+SOC_VERSION=Ascend910B2
 DDK_PATH=/usr/local/Ascend/ascend-toolkit/latest
 TOOLCHAIN_DIR=$DDK_PATH/toolkit/toolchain/hcc
 
@@ -21,7 +21,7 @@ log_fail() { echo -e "  ${RED}✗${NC} $1"; exit 1; }
 log_step "1/5: 检查环境依赖"
 
 PYTHON=""
-for candidate in /root/miniconda3/envs/operator-dev/bin/python3 /usr/bin/python3; do
+for candidate in /usr/local/python3.11.14/bin/python3 /root/miniconda3/envs/operator-dev/bin/python3 /usr/bin/python3; do
     if $candidate -c "import numpy; from Crypto.Cipher import AES" 2>/dev/null; then
         PYTHON=$candidate; break
     fi
@@ -46,11 +46,11 @@ log_step "2/5: 编译 AICPU 算子"
 export TOOLCHAIN_DIR=$TOOLCHAIN_DIR
 export ASCEND_OPP_PATH=$DDK_PATH/opp
 export ASCEND_AICPU_PATH=$DDK_PATH
-export ASCEND_TENSOR_COMPILER_INCLUDE=$DDK_PATH/compiler/include
+export ASCEND_TENSOR_COMPILER_INCLUDE=$DDK_PATH/include
 export AICPU_KERNEL_TARGET=aes_ctr_decrypt_aicpu
 export OPP_CUSTOM_VENDOR=customize_aicpu
 export SYSTEM_INFO=openeuler_aarch64
-export AICPU_SOC_VERSION=$SOC_VERSION
+export AICPU_SOC_VERSION=Ascend910B
 
 # rm -rf "$BUILD_DIR" && mkdir -p "$BUILD_DIR"
 # cd "$BUILD_DIR"
@@ -99,7 +99,7 @@ $PYTHON scripts/gen_data.py 1024
 
 export LC_ALL=C
 export PATH=/root/miniconda3/envs/operator-dev/bin:$DDK_PATH/bin:$PATH
-export LD_LIBRARY_PATH=/root/miniconda3/envs/operator-dev/lib:$DDK_PATH/lib64
+export LD_LIBRARY_PATH=/root/miniconda3/envs/operator-dev/lib:$DDK_PATH/lib64:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver:$LD_LIBRARY_PATH
 export PYTHONPATH=$DDK_PATH/python/site-packages
 export ASCEND_OPP_PATH=$DDK_PATH/opp
 export ASCEND_CUSTOM_OPP_PATH=$ASCEND_OPP_PATH/vendors/$OPP_CUSTOM_VENDOR
@@ -120,6 +120,7 @@ g++ -std=c++11 "$TEST_DIR/test_aclop_v2.cpp" \
 
 # 算子调用工程编译
 ld_path=$DDK_PATH/runtime/lib64:$DDK_PATH/lib64
+ld_path=$ld_path:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver
 LD_LIBRARY_PATH=$ld_path \
 ASCEND_OPP_PATH=$DDK_PATH/opp \
 "$TEST_DIR/execute_aes_ctr_decrypt" 2>&1

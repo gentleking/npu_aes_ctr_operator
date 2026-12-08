@@ -17,4 +17,8 @@ target_compile_definitions(${TF_PLUGIN_TARGET} PRIVATE
     google=ascend_private
 )
 
-target_link_libraries(${TF_PLUGIN_TARGET} ${ASCEND_INC}/../lib64/libgraph.so)
+target_link_libraries(${TF_PLUGIN_TARGET}
+    ${ASCEND_INC}/../lib64/libgraph.so
+    ${ASCEND_INC}/../lib64/libgraph_base.so
+    ${ASCEND_INC}/../lib64/libregister.so
+)

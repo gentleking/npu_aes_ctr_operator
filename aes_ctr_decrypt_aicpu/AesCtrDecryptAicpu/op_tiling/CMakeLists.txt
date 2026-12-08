@@ -30,4 +30,8 @@ set(LIBRARY_OUTPUT_PATH ${OP_TILING_TARGET_OUT_DIR})
 message( STATUS "OP_TILING_TARGET=${OP_TILING_TARGET}")
 add_library(${OP_TILING_TARGET} SHARED ${SRCS})
 
-target_link_libraries(${OP_TILING_TARGET} ${ASCEND_INC}/../lib64/libgraph.so)
+target_link_libraries(${OP_TILING_TARGET}
+    ${ASCEND_INC}/../lib64/libgraph.so
+    ${ASCEND_INC}/../lib64/libgraph_base.so
+    ${ASCEND_INC}/../lib64/libregister.so
+)

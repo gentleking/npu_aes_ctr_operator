@@ -44,6 +44,8 @@ include_directories(
 
 # add host lib path
 link_directories(
+    ${INC_PATH}/${CMAKE_SYSTEM_PROCESSOR}-linux/lib64
+    ${INC_PATH}/lib64
     ${LIB_PATH}
     ${CUST_PKG_PATH}/lib
 )
@@ -56,10 +58,11 @@ add_executable(execute_add_op
 )
 
 target_link_libraries(execute_add_op
-    ascendcl
     cust_opapi
-    acl_op_compiler
     nnopbase
+    ascendcl
+    ascendalog
+    acl_op_compiler
     stdc++
 )
 

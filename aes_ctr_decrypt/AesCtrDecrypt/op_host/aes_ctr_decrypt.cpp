@@ -161,10 +161,12 @@ public:
     this->AICore()
         .SetTiling(optiling::TilingFunc);
 
-    // 支持两种 NPU 芯片：
-    //   - ascend910: 训练卡，8 核 AI Core
-    //   - ascend310p: 推理卡，8 核 AI Core（本测试环境使用的硬件）
-    this->AICore().AddConfig("ascend910")
+    // 支持的 NPU 芯片：
+    //   - ascend910b: Atlas A2 训练/推理卡（Ascend910B2，本次适配目标）
+    //   - ascend910:  训练卡
+    //   - ascend310p: 推理卡
+    this->AICore().AddConfig("ascend910b")
+                  .AddConfig("ascend910")
                   .AddConfig("ascend310p");
   }
 };

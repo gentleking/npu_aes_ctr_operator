@@ -64,7 +64,8 @@ public:
 
         this->AICore()
             .SetTiling(optiling::TilingFunc);
-        this->AICore().AddConfig("ascend910")
+        this->AICore().AddConfig("ascend910b")
+                      .AddConfig("ascend910")
                       .AddConfig("ascend310p");
     }
 };

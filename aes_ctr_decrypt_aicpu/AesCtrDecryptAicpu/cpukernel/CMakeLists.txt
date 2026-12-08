@@ -183,3 +183,11 @@ else()
     endif()
 endif()
 
+if(EXISTS "${ASCEND_AICPU_PATH}/aarch64-linux/lib64/libc_sec.so")
+    target_link_libraries(${AICPU_KERNEL_TARGET} PRIVATE
+        ${ASCEND_AICPU_PATH}/aarch64-linux/lib64/libc_sec.so
+    )
+else()
+    message(FATAL_ERROR "Can not find libc_sec.so in environment.")
+endif()
+
