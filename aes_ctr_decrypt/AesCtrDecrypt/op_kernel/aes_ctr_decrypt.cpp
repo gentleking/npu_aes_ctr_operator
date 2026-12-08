@@ -45,9 +45,10 @@
 
 // ==================== 编译期常量 ====================
 constexpr int32_t BUFFER_NUM = 2;       // 双缓冲数量（乒乓缓冲深度）
-constexpr int32_t TILE_LENGTH = 64;      // 每个 tile 的 half 数量
+constexpr int32_t TILE_LENGTH = 1024;    // 每个 tile 的 half 数量
                                          // 用于分配 Local Memory buffer
                                          // 对应 64 * 2 = 128 字节/ tile
+constexpr int32_t DATA_UNIT_BYTES = 32;  // 多核切分单位（2 个 AES 块，保证 DataCopy 32B 对齐）
 
 // ==================== AES 参数定义 ====================
 static const int AES_KEY_BYTES = 16;              // AES-128 密钥字节数
@@ -213,10 +214,6 @@ static __aicore__ void SubShift(uint8_t *state, const uint8_t *sbox)
  *   初始轮 (AddRoundKey)
  *   → 第 1-9 轮 (SubBytes → ShiftRows → MixColumns → AddRoundKey)
  *   → 第 10 轮 (SubBytes → ShiftRows → AddRoundKey, 无 MixColumns)
- *
- * @param in         输入（16 字节）
- * @param roundKeys  扩展密钥（176 字节）
- * @param out        输出密文（16 字节）
  */
 static __aicore__ void AesEncryptBlock(const uint8_t in[16],
     const uint8_t roundKeys[AES_EXPANDED_KEY_BYTES],
@@ -404,32 +401,37 @@ public:
     __aicore__ inline void Init(GM_ADDR plaintext, GM_ADDR key, GM_ADDR ciphertext,
                                 uint32_t totalLength, uint32_t tileNum)
     {
-        // ---- 动态分块计算 ----
-        // blockDim: 当前运行的 AI Core 数量（Host 侧 TilingFunc 中 SetBlockDim 设置）
+        // ---- 动态分块计算（以 32 字节 = 2 个 AES 块为单位） ----
+        // DataCopy 要求 32 字节对齐；按 32 字节单位分块，保证每个核的对齐部分
+        // 长度都是 32 的倍数，最后不足 32 字节的尾部单独用标量处理。
         int32_t blockDim = AscendC::GetBlockNum();
-        // totalHalfs: totalLength（uint8 元素数）转为 half 单元数
-        // 因为 kernel 内部用 half* 访问 GM 数据，每 2 个 uint8 = 1 个 half
-        int32_t totalHalfs = static_cast<int32_t>(totalLength / 2);
         int32_t blockIdx = AscendC::GetBlockIdx();
+        int32_t totalBytes = static_cast<int32_t>(totalLength);
+        int32_t totalUnits = totalBytes / DATA_UNIT_BYTES;
+        int32_t tailRemain = totalBytes % DATA_UNIT_BYTES;
 
-        // 数据均匀分配到各核，余数分配给前几个核
-        int32_t baseBlockLen = totalHalfs / blockDim;
-        int32_t rem = totalHalfs % blockDim;
-        // startOffset: 本核在 GM 中的起始偏移（half 单位）
-        int32_t startOffset = blockIdx * baseBlockLen + (blockIdx < rem ? blockIdx : rem);
-        // thisBlockLen_: 本核要处理的 half 数量
-        thisBlockLen_ = baseBlockLen + (blockIdx < rem ? 1 : 0);
+        int32_t baseUnits = totalUnits / blockDim;
+        int32_t remUnits = totalUnits % blockDim;
+        int32_t thisUnits = baseUnits + (blockIdx < remUnits ? 1 : 0);
+        int32_t startUnit = blockIdx * baseUnits + (blockIdx < remUnits ? blockIdx : remUnits);
 
-        // 如果本核没有数据（理论上不会发生，但做防御）
-        if (thisBlockLen_ <= 0) {
-            thisBlockLen_ = 0;
-            loopCount_ = 0;
-            return;
+        int32_t thisBytes = thisUnits * DATA_UNIT_BYTES;
+        int32_t startByte = startUnit * DATA_UNIT_BYTES;
+        int32_t startBlock = startUnit * 2;
+
+        plainBase_ = plaintext;
+        cipherBase_ = ciphertext;
+        tailBytes_ = 0;
+        tailOffset_ = 0;
+        if (blockIdx == blockDim - 1 && tailRemain > 0) {
+            tailBytes_ = tailRemain;
+            tailOffset_ = totalBytes - tailRemain;
         }
 
-        // 计算本次 kernel 调用需要的 tile 迭代次数
-        // 每个 tile 处理 TILE_LENGTH 个 half（64 half = 128 字节）
-        loopCount_ = (thisBlockLen_ + TILE_LENGTH - 1) / TILE_LENGTH;
+        // totalLength 为偶数，startByte/thisBytes 均为偶数，可安全转为 half 单位
+        int32_t startOffset = startByte / 2;
+        thisBlockLen_ = thisBytes / 2;
+        loopCount_ = thisBlockLen_ > 0 ? (thisBlockLen_ + TILE_LENGTH - 1) / TILE_LENGTH : 0;
 
         // ---- 设置 GM buffer ----
         // 将 GM 地址转换为 half 指针，偏移到本核的数据起始位置
@@ -459,9 +461,8 @@ public:
         KeyExpansion(localKey, expandedKey, sbox);
 
         // ---- IV 偏移（多核并行关键） ----
-        // 每个核的计数器起始位置不同，保证密钥流不重叠
-        // startOffset 是 half 单位，转为 AES 块数：(startOffset * 2 字节) / 16 字节 = startOffset / 8
-        uint32_t offsetBlocks = static_cast<uint32_t>(startOffset / 8);
+        // 每个核从自己的起始 AES 块开始计数，保证密钥流不重叠
+        uint32_t offsetBlocks = static_cast<uint32_t>(startBlock);
         uint8_t tmpIV[16];
         for (int i = 0; i < 16; i++) {
             tmpIV[i] = IV[i];
@@ -481,11 +482,41 @@ public:
      */
     __aicore__ inline void Process()
     {
-        if (thisBlockLen_ <= 0) return;
         for (int i = 0; i < loopCount_; i++) {
             CopyIn(i);
             Compute(i);
             CopyOut(i);
+        }
+        ProcessTail();
+    }
+
+    /**
+     * @brief 处理最后不足 32 字节的尾部（DataCopy 无法覆盖的部分）。
+     *        直接按字节访问 GM，复用 CTR 逻辑。
+     */
+    __aicore__ inline void ProcessTail()
+    {
+        if (tailBytes_ <= 0) {
+            return;
+        }
+        uint8_t inBuf[DATA_UNIT_BYTES];
+        uint8_t outBuf[DATA_UNIT_BYTES];
+        volatile __gm__ uint8_t *inGm = (volatile __gm__ uint8_t *)plainBase_;
+        volatile __gm__ uint8_t *outGm = (volatile __gm__ uint8_t *)cipherBase_;
+        for (int i = 0; i < tailBytes_; i++) {
+            inBuf[i] = inGm[tailOffset_ + i];
+        }
+        uint8_t tmpIv[AES_BLOCK_BYTES];
+        for (int i = 0; i < AES_BLOCK_BYTES; i++) {
+            tmpIv[i] = IV[i];
+        }
+        AesCtrEncrypt(inBuf, outBuf, tailBytes_, expandedKey, tmpIv,
+                      AscendC::GetBlockIdx(), sbox);
+        for (int i = 0; i < AES_BLOCK_BYTES; i++) {
+            IV[i] = tmpIv[i];
+        }
+        for (int i = 0; i < tailBytes_; i++) {
+            outGm[tailOffset_ + i] = outBuf[i];
         }
     }
 
@@ -613,6 +644,10 @@ private:
     // ---- 动态分块状态 ----
     int32_t thisBlockLen_;  // 当前核处理的 half 数量（由 Init 动态计算）
     int32_t loopCount_;     // 流水线迭代次数（由 Init 动态计算）
+    GM_ADDR plainBase_;     // 输入 GM 基址（用于尾部标量处理）
+    GM_ADDR cipherBase_;    // 输出 GM 基址（用于尾部标量处理）
+    int32_t tailBytes_;     // 尾部字节数（仅最后一个核非 0）
+    int32_t tailOffset_;    // 尾部在整块数据中的字节偏移
 };
 
 

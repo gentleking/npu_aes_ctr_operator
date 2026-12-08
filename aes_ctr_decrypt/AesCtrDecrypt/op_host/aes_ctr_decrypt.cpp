@@ -28,6 +28,7 @@
 
 #include "aes_ctr_decrypt_tiling.h"
 #include "register/op_def_registry.h"
+#include "platform/platform_ascendc.h"
 
 
 /**
@@ -51,14 +52,25 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
   //    kernel 的 Init() 用 totalLength/2 得到 half 单元数
   uint32_t totalLength = context->GetInputTensor(0)->GetShapeSize();
 
-  // 3. 设置 block 维度（并行计算的核数）
-  //    Ascend 310P3 有 8 个 AI Core，这里设为 8 核并行
-  //    kernel 侧通过 AscendC::GetBlockNum() 获取此值
-  context->SetBlockDim(8);
+  // 3. 按平台 AIV 核数并行。
+  //    Ascend910B2 有 48 个 Vector 核；小数据按 AES 块数收缩 blockDim，
+  //    避免空核调度开销。kernel 侧通过 AscendC::GetBlockNum() 获取此值。
+  const uint32_t kDataUnitBytes = 32;
+  platform_ascendc::PlatformAscendC ascendcPlatform(context->GetPlatformInfo());
+  uint32_t aivNum = ascendcPlatform.GetCoreNumAiv();
+  if (aivNum == 0) {
+    aivNum = 8;
+  }
+  uint32_t totalUnits = (totalLength + kDataUnitBytes - 1) / kDataUnitBytes;
+  uint32_t blockDim = totalUnits < aivNum ? totalUnits : aivNum;
+  if (blockDim == 0) {
+    blockDim = 1;
+  }
+  context->SetBlockDim(blockDim);
 
   // 4. 填充 tiling 字段
   tiling.set_totalLength(totalLength);
-  tiling.set_tileNum(8);
+  tiling.set_tileNum(blockDim);
 
   // 5. 将 tiling 数据序列化到 buffer 中，传给 kernel
   tiling.SaveToBuffer(context->GetRawTilingData()->GetData(),

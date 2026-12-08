@@ -1,6 +1,7 @@
 
 #include "aes_ctr_encrypt_tiling.h"
 #include "register/op_def_registry.h"
+#include "platform/platform_ascendc.h"
 
 
 namespace optiling {
@@ -10,9 +11,22 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
   AesCtrEncryptTilingData tiling;
 //   uint32_t totalLength = context->GetInputShape(0)->GetOriginShape().GetShapeSize();
     uint32_t totalLength = context->GetInputTensor(0)->GetShapeSize();
-    context->SetBlockDim(8);
+
+    // 按平台 AIV 核数并行；以 32 字节为单位自适应 blockDim
+    const uint32_t kDataUnitBytes = 32;
+    platform_ascendc::PlatformAscendC ascendcPlatform(context->GetPlatformInfo());
+    uint32_t aivNum = ascendcPlatform.GetCoreNumAiv();
+    if (aivNum == 0) {
+        aivNum = 8;
+    }
+    uint32_t totalUnits = (totalLength + kDataUnitBytes - 1) / kDataUnitBytes;
+    uint32_t blockDim = totalUnits < aivNum ? totalUnits : aivNum;
+    if (blockDim == 0) {
+        blockDim = 1;
+    }
+    context->SetBlockDim(blockDim);
     tiling.set_totalLength(totalLength);
-    tiling.set_tileNum(8);
+    tiling.set_tileNum(blockDim);
     tiling.SaveToBuffer(context->GetRawTilingData()->GetData(), context->GetRawTilingData()->GetCapacity());
     context->GetRawTilingData()->SetDataSize(tiling.GetDataSize());
     size_t *currentWorkspace = context->GetWorkspaceSizes(1);
