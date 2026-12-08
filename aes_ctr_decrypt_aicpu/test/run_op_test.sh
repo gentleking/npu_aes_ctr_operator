@@ -34,7 +34,7 @@ log_step "1/6: 检查环境依赖"
 
 # 找 Python
 PYTHON=""
-for candidate in /usr/local/python3.11.14/bin/python3 /root/miniconda3/envs/operator-dev/bin/python3 /usr/local/python3.7.5/bin/python3 /usr/bin/python3; do
+for candidate in /usr/local/python3.11.14/bin/python3 /usr/bin/python3; do
     if $candidate -c "import numpy; import scipy" 2>/dev/null; then
         PYTHON=$candidate
         break
@@ -75,8 +75,8 @@ log_ok "测试数据已生成 ($DATA_SIZE 字节)"
 # ---------- 3. ATC 转换 ----------
 log_step "3/6: ATC 转换单算子离线模型"
 export LC_ALL=C
-export PATH=/root/miniconda3/envs/operator-dev/bin:/usr/local/Ascend/ascend-toolkit/latest/bin:$PATH
-export LD_LIBRARY_PATH=/root/miniconda3/envs/operator-dev/lib:/usr/local/Ascend/ascend-toolkit/latest/lib64:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver:$LD_LIBRARY_PATH
+export PATH=/usr/bin:/usr/local/Ascend/ascend-toolkit/latest/bin:$PATH
+export LD_LIBRARY_PATH=/usr/local/Ascend/ascend-toolkit/latest/lib64:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver:$LD_LIBRARY_PATH
 export PYTHONPATH=/usr/local/Ascend/ascend-toolkit/latest/python/site-packages
 export ASCEND_OPP_PATH=$DDK_PATH/opp
 export ASCEND_CUSTOM_OPP_PATH=$ASCEND_OPP_PATH/vendors/customize_aicpu

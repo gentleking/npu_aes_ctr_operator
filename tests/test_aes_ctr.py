@@ -8,8 +8,9 @@ AES-CTR 加解密接口测试脚本（NPU 自定义算子版）。
 import sys
 import os
 
-sys.path.insert(0, "/workspace/LMCache-Ascend")
-sys.path.insert(0, "/workspace/ascend-op-dev/pytorch_extension")
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.environ.get("LMCACHE_ASCEND_PATH", "/workspace/LMCache-Ascend"))
+sys.path.insert(0, os.path.join(REPO_ROOT, "pytorch_extension"))
 
 _cust_api_lib = "/usr/local/Ascend/cann-8.5.1/opp/vendors/custom_aes_ctr/op_api/lib"
 _curr_ld = os.environ.get("LD_LIBRARY_PATH", "")

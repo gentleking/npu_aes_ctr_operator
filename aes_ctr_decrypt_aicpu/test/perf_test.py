@@ -36,8 +36,8 @@ CHUNK_SIZE = 256 * 1024 * 1024
 
 ENV = os.environ.copy()
 ENV.update({
-    "PATH": f"/root/miniconda3/envs/operator-dev/bin:{DDK_PATH}/bin:{ENV.get('PATH', '')}",
-    "LD_LIBRARY_PATH": f"{DDK_PATH}/runtime/lib64:{DDK_PATH}/lib64:{ENV.get('LD_LIBRARY_PATH', '')}",
+    "PATH": f"/usr/bin:{DDK_PATH}/bin:{ENV.get('PATH', '')}",
+    "LD_LIBRARY_PATH": f"{DDK_PATH}/runtime/lib64:{DDK_PATH}/lib64:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver:{ENV.get('LD_LIBRARY_PATH', '')}",
     "PYTHONPATH": f"{DDK_PATH}/python/site-packages",
     "ASCEND_OPP_PATH": f"{DDK_PATH}/opp",
     "ASCEND_CUSTOM_OPP_PATH": f"{DDK_PATH}/opp/vendors/customize_aicpu",

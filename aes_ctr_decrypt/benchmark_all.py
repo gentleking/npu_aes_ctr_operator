@@ -16,8 +16,9 @@ try:
 except ImportError:
     pass
 
-ACLNN_EXEC = "/root/operator-dev/aes_ctr_decrypt/AclNNInvocation/output/execute_add_op"
-ACLNN_DIR = "/root/operator-dev/aes_ctr_decrypt/AclNNInvocation"
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+ACLNN_DIR = os.path.join(SCRIPT_DIR, "AclNNInvocation")
+ACLNN_EXEC = os.path.join(ACLNN_DIR, "output", "execute_add_op")
 ACLNN_VERIFY = os.path.join(ACLNN_DIR, "scripts", "verify_result.py")
 HAS_ACLNN = os.path.isfile(ACLNN_EXEC)
 

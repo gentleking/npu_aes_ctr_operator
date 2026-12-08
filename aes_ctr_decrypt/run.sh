@@ -2,7 +2,7 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-PYTHON="/root/miniconda3/envs/operator-dev/bin/python3"
+PYTHON="/usr/local/python3.11.14/bin/python3"
 
 echo "============================================"
 echo " AES-CTR Decrypt 算子 — 完整流程"

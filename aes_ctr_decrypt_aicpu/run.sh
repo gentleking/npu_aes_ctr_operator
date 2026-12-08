@@ -21,7 +21,7 @@ log_fail() { echo -e "  ${RED}✗${NC} $1"; exit 1; }
 log_step "1/5: 检查环境依赖"
 
 PYTHON=""
-for candidate in /usr/local/python3.11.14/bin/python3 /root/miniconda3/envs/operator-dev/bin/python3 /usr/bin/python3; do
+for candidate in /usr/local/python3.11.14/bin/python3 /usr/bin/python3; do
     if $candidate -c "import numpy; from Crypto.Cipher import AES" 2>/dev/null; then
         PYTHON=$candidate; break
     fi
@@ -98,8 +98,8 @@ mkdir -p op_models input output
 $PYTHON scripts/gen_data.py 1024
 
 export LC_ALL=C
-export PATH=/root/miniconda3/envs/operator-dev/bin:$DDK_PATH/bin:$PATH
-export LD_LIBRARY_PATH=/root/miniconda3/envs/operator-dev/lib:$DDK_PATH/lib64:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver:$LD_LIBRARY_PATH
+export PATH=/usr/bin:$DDK_PATH/bin:$PATH
+export LD_LIBRARY_PATH=$DDK_PATH/lib64:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver:$LD_LIBRARY_PATH
 export PYTHONPATH=$DDK_PATH/python/site-packages
 export ASCEND_OPP_PATH=$DDK_PATH/opp
 export ASCEND_CUSTOM_OPP_PATH=$ASCEND_OPP_PATH/vendors/$OPP_CUSTOM_VENDOR
