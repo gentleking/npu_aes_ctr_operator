@@ -226,3 +226,124 @@ source /usr/local/Ascend/cann-8.5.1/set_env.sh
 2. 确认并规避 ACL/aclnn 单 tensor 在 2GiB 附近的尺寸限制。
 3. 在 310P 上复测同一套优化，补齐真实对比数据。
 4. 评估更大 tile、S-box 常量存储、向量化 XOR/MixColumns 等进一步优化。
+
+## 附录 A：测试过程记录
+
+以下记录本次实际执行步骤、遇到的问题和修正方式，便于复现。
+
+### A.1 记录 8 核基线
+
+先不改代码，用已有 8 核 kernel 测基线：
+
+```bash
+/usr/local/python3.11.14/bin/python3 aes_ctr_decrypt/bench_aicore.py \
+  --op decrypt 16384 1048576 16777216 268435456
+```
+
+结果：16KB 138.16us、1MB 8543.57us、16MB 136633.56us、256MB 2186063.75us，
+吞吐约 **113～117 MiB/s**。
+
+### A.2 多核并行 + 32B 切分
+
+改动：
+
+- host 用 `PlatformAscendC::GetCoreNumAiv()` 取 48，替换固定 `SetBlockDim(8)`；
+- kernel 按平台核数动态分块，计数器按核起始块偏移。
+
+第一次按 16B（AES 块）均分时，16KB/1000B 等尺寸出现部分核最后一个 AES 块输出为 0。
+原因是 `DataCopy` 在 910B 上要求 32B 对齐，非 32B 倍数的尾部拷贝未生效。
+
+修正：
+
+- 按 **32B（2 个 AES 块）** 为单位切分；
+- 不足 32B 的全局尾部由最后一个核用标量 GM 读写处理；
+- 计数器偏移改为 `startUnit * 2`。
+
+修正后验证：
+
+```bash
+# decrypt / encrypt，10B/16B/100B/1000B/16384B/16386B/1MB
+# 全部 PASS
+```
+
+此阶段 decrypt 1MB 已达约 **697 MiB/s**（约 6×）。
+
+### A.3 增大 TILE_LENGTH
+
+`TILE_LENGTH` 由 64 half（128B）改为 1024 half（2KB），重新编译安装后测：
+
+- 1MB：**729.78 MiB/s**
+- 256MB：**733.87 MiB/s**
+
+相比上一阶段约 +4.6%。
+
+### A.4 T-table 试验（最终回退）
+
+- 4 表方案：编译报 `Cannot select: ... i64 = bswap`；
+  用 volatile 规避 bswap 后可编译，但运行期内核内存不足，出现 `507035` 错误。
+- 单表 + 循环移位方案：可运行且正确，但 1MB 仅 **691 MiB/s**，低于 733 MiB/s。
+- 结论：回退 T-table，保留多核 + 32B 切分 + 2KB tile。
+
+### A.5 encrypt 适配
+
+- 将 decrypt 的动态分块 kernel 适配到 `aes_ctr_encrypt`；
+- encrypt 的 AclNN 测试程序原先硬编码 shape `{8, 2048}`（16KB），改为按输入文件大小创建 tensor；
+- 为 encrypt 的 `common.cpp` 补充 `GetFileSize`。
+
+验证：10B/16B/100B/1000B/16384B/16386B/1MB 全部 PASS。
+
+### A.6 64 位与大尺寸测试
+
+改动：
+
+- tiling `totalLength` 改为 `uint64_t`；
+- kernel 总量/偏移改为 `int64_t`，`GlobalTensor` 索引使用 `uint64_t`；
+- `BigEndAdd` 入参改为 `uint64_t`。
+
+测试记录：
+
+- 1GiB/单 tensor：decrypt、encrypt 均 PASS；
+- 2GiB/单 tensor：输出 tensor 尺寸为 `2147479552`（比 2GiB 少 9216 字节），
+  判断为 ACL/aclnn 单 tensor 尺寸限制，非 kernel 计算错误；
+- 4GiB/单 tensor：当前路径不可用。
+
+大尺寸测试工具的两个问题与处理：
+
+- `/dev/shm` 挂载为 `noexec`，不能直接执行放在其中的二进制；
+  改为在 `/dev/shm` 作为 cwd 存放数据，用仓库内的绝对路径执行 `execute_add_op`。
+- `msprof op` 在 1GiB 输入时报 `Create launch context failed`，采集不到 kernel 时间；
+  因此大尺寸改用 end-to-end 墙钟时间，`bench_large.py` 中已做回退。
+
+### A.7 两卡测试
+
+- `ASCEND_RT_VISIBLE_DEVICES=5` 无效，`Set device failed`；
+  实际可用逻辑设备为 **0 和 1**（对应两张 910B2）。
+- 当前算子固定 IV=0，不能直接把单条 CTR 流拆到两张卡；
+  因此两卡测试使用**两条独立的 1GiB 流**（各自 IV=0）并发执行，总数据 2GiB。
+- 命令：
+
+```bash
+/usr/local/python3.11.14/bin/python3 aes_ctr_decrypt/bench_large.py \
+  --op encrypt --total-size 2147483648 --shards 2 --devices 0,1 \
+  --independent --io-root /dev/shm/aes_enc_2g
+```
+
+结果：
+
+- encrypt 2GiB：7.85s，**260.80 MiB/s**，两个 shard PASS；
+- decrypt 2GiB：7.87s，**260.33 MiB/s**，两个 shard PASS。
+
+### A.8 最终小尺寸回归
+
+64 位改动完成后重新编译、安装，并再次执行：
+
+`10B、100B、1000B、16384B、16386B、1MB` 的 decrypt/encrypt 全部 PASS，
+确认大尺寸改动未影响小尺寸与尾部处理。
+
+### A.9 测试环境补充
+
+- 数据生成/校验 Python：`/usr/local/python3.11.14/bin/python3`（numpy、scipy、pycryptodome）。
+- ATC/CANN 使用系统 `/usr/bin/python3`（3.10），并安装 numpy/scipy/decorator/sympy/psutil/attr/protobuf。
+- 运行脚本需要把 `/usr/local/Ascend/driver/lib64` 等 driver 库加入 `LD_LIBRARY_PATH`。
+- 本次测试使用 Ascend910B2 + CANN 8.5.1；310P 数据为历史参考，未复测。
+
