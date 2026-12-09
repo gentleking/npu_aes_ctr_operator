@@ -10,7 +10,7 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
 
   AesCtrEncryptTilingData tiling;
 //   uint32_t totalLength = context->GetInputShape(0)->GetOriginShape().GetShapeSize();
-    uint32_t totalLength = context->GetInputTensor(0)->GetShapeSize();
+    uint64_t totalLength = static_cast<uint64_t>(context->GetInputTensor(0)->GetShapeSize());
 
     // 按平台 AIV 核数并行；以 32 字节为单位自适应 blockDim
     const uint32_t kDataUnitBytes = 32;
@@ -19,8 +19,9 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
     if (aivNum == 0) {
         aivNum = 8;
     }
-    uint32_t totalUnits = (totalLength + kDataUnitBytes - 1) / kDataUnitBytes;
-    uint32_t blockDim = totalUnits < aivNum ? totalUnits : aivNum;
+    uint64_t totalUnits = (totalLength + kDataUnitBytes - 1) / kDataUnitBytes;
+    uint32_t blockDim = totalUnits < static_cast<uint64_t>(aivNum) ?
+        static_cast<uint32_t>(totalUnits) : aivNum;
     if (blockDim == 0) {
         blockDim = 1;
     }

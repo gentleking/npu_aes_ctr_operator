@@ -50,7 +50,7 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
   //    例如 shape = {8, 2048} 的 uint8 tensor → 16384
   //    这个值会通过 tiling buffer 传给 kernel，
   //    kernel 的 Init() 用 totalLength/2 得到 half 单元数
-  uint32_t totalLength = context->GetInputTensor(0)->GetShapeSize();
+  uint64_t totalLength = static_cast<uint64_t>(context->GetInputTensor(0)->GetShapeSize());
 
   // 3. 按平台 AIV 核数并行。
   //    Ascend910B2 有 48 个 Vector 核；小数据按 AES 块数收缩 blockDim，
@@ -61,8 +61,9 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
   if (aivNum == 0) {
     aivNum = 8;
   }
-  uint32_t totalUnits = (totalLength + kDataUnitBytes - 1) / kDataUnitBytes;
-  uint32_t blockDim = totalUnits < aivNum ? totalUnits : aivNum;
+  uint64_t totalUnits = (totalLength + kDataUnitBytes - 1) / kDataUnitBytes;
+  uint32_t blockDim = totalUnits < static_cast<uint64_t>(aivNum) ?
+      static_cast<uint32_t>(totalUnits) : aivNum;
   if (blockDim == 0) {
     blockDim = 1;
   }

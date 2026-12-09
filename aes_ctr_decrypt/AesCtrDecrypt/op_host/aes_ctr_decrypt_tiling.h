@@ -33,7 +33,7 @@ namespace optiling {
 BEGIN_TILING_DATA_DEF(AesCtrDecryptTilingData)
   // totalLength: 输入 cyphertext 张量的元素总数（uint8 元素个数 = 字节数）
   // kernel 侧将其除以 2 得到 half 单元数，再按核数分块
-  TILING_DATA_FIELD_DEF(uint32_t, totalLength);
+  TILING_DATA_FIELD_DEF(uint64_t, totalLength);
   // tileNum: 每个核处理的 tile 数量建议值
   // kernel 侧用此值结合 BUFFER_NUM=2 计算实际的 TILE_LENGTH=64
   TILING_DATA_FIELD_DEF(uint32_t, tileNum);

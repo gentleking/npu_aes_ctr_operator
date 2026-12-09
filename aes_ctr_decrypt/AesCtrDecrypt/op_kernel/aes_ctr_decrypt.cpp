@@ -238,7 +238,7 @@ static __aicore__ void AesEncryptBlock(const uint8_t in[16],
  *        将 val 加到表示为大端格式的 128 位计数器 ctr 上
  *        AES-CTR 的计数器使用大端计数
  */
-__aicore__ inline void BigEndAdd(uint8_t *ctr, uint32_t val)
+__aicore__ inline void BigEndAdd(uint8_t *ctr, uint64_t val)
 {
     int carry = 0;
     for (int i = 15; i >= 0; --i) {
@@ -399,25 +399,26 @@ public:
      * @param tileNum      tile 数量建议值（来自 tiling，固定为 8）
      */
     __aicore__ inline void Init(GM_ADDR plaintext, GM_ADDR key, GM_ADDR ciphertext,
-                                uint32_t totalLength, uint32_t tileNum)
+                                uint64_t totalLength, uint32_t tileNum)
     {
         // ---- 动态分块计算（以 32 字节 = 2 个 AES 块为单位） ----
         // DataCopy 要求 32 字节对齐；按 32 字节单位分块，保证每个核的对齐部分
         // 长度都是 32 的倍数，最后不足 32 字节的尾部单独用标量处理。
         int32_t blockDim = AscendC::GetBlockNum();
         int32_t blockIdx = AscendC::GetBlockIdx();
-        int32_t totalBytes = static_cast<int32_t>(totalLength);
-        int32_t totalUnits = totalBytes / DATA_UNIT_BYTES;
-        int32_t tailRemain = totalBytes % DATA_UNIT_BYTES;
+        int64_t totalBytes = static_cast<int64_t>(totalLength);
+        int64_t totalUnits = totalBytes / DATA_UNIT_BYTES;
+        int64_t tailRemain = totalBytes % DATA_UNIT_BYTES;
 
-        int32_t baseUnits = totalUnits / blockDim;
-        int32_t remUnits = totalUnits % blockDim;
-        int32_t thisUnits = baseUnits + (blockIdx < remUnits ? 1 : 0);
-        int32_t startUnit = blockIdx * baseUnits + (blockIdx < remUnits ? blockIdx : remUnits);
+        int64_t baseUnits = totalUnits / blockDim;
+        int64_t remUnits = totalUnits % blockDim;
+        int64_t thisUnits = baseUnits + (blockIdx < remUnits ? 1 : 0);
+        int64_t startUnit = static_cast<int64_t>(blockIdx) * baseUnits +
+                            (blockIdx < remUnits ? blockIdx : remUnits);
 
-        int32_t thisBytes = thisUnits * DATA_UNIT_BYTES;
-        int32_t startByte = startUnit * DATA_UNIT_BYTES;
-        int32_t startBlock = startUnit * 2;
+        int64_t thisBytes = thisUnits * DATA_UNIT_BYTES;
+        int64_t startByte = startUnit * DATA_UNIT_BYTES;
+        int64_t startBlock = startUnit * 2;
 
         plainBase_ = plaintext;
         cipherBase_ = ciphertext;
@@ -429,8 +430,8 @@ public:
         }
 
         // totalLength 为偶数，startByte/thisBytes 均为偶数，可安全转为 half 单位
-        int32_t startOffset = startByte / 2;
-        thisBlockLen_ = thisBytes / 2;
+        int64_t startOffset = startByte / 2;
+        thisBlockLen_ = static_cast<int32_t>(thisBytes / 2);
         loopCount_ = thisBlockLen_ > 0 ? (thisBlockLen_ + TILE_LENGTH - 1) / TILE_LENGTH : 0;
 
         // ---- 设置 GM buffer ----
@@ -462,7 +463,7 @@ public:
 
         // ---- IV 偏移（多核并行关键） ----
         // 每个核从自己的起始 AES 块开始计数，保证密钥流不重叠
-        uint32_t offsetBlocks = static_cast<uint32_t>(startBlock);
+        uint64_t offsetBlocks = static_cast<uint64_t>(startBlock);
         uint8_t tmpIV[16];
         for (int i = 0; i < 16; i++) {
             tmpIV[i] = IV[i];
@@ -547,7 +548,7 @@ private:
     {
         int32_t tileLen = GetTileLen(idx);
         AscendC::LocalTensor<half> plainLocal = inQueuePlain.AllocTensor<half>();
-        AscendC::DataCopy(plainLocal, plaintextGm[idx * TILE_LENGTH], tileLen);
+        AscendC::DataCopy(plainLocal, plaintextGm[static_cast<uint64_t>(idx) * TILE_LENGTH], tileLen);
         inQueuePlain.EnQue(plainLocal);
     }
 
@@ -621,7 +622,7 @@ private:
     {
         int32_t tileLen = GetTileLen(idx);
         AscendC::LocalTensor<half> cipherLocal = outQueueCipher.DeQue<half>();
-        AscendC::DataCopy(ciphertextGm[idx * TILE_LENGTH], cipherLocal, tileLen);
+        AscendC::DataCopy(ciphertextGm[static_cast<uint64_t>(idx) * TILE_LENGTH], cipherLocal, tileLen);
         outQueueCipher.FreeTensor(cipherLocal);
     }
 
@@ -647,7 +648,7 @@ private:
     GM_ADDR plainBase_;     // 输入 GM 基址（用于尾部标量处理）
     GM_ADDR cipherBase_;    // 输出 GM 基址（用于尾部标量处理）
     int32_t tailBytes_;     // 尾部字节数（仅最后一个核非 0）
-    int32_t tailOffset_;    // 尾部在整块数据中的字节偏移
+    int64_t tailOffset_;    // 尾部在整块数据中的字节偏移
 };
 
 
