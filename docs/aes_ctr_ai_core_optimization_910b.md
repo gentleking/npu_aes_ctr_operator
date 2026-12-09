@@ -346,4 +346,3 @@ source /usr/local/Ascend/cann-8.5.1/set_env.sh
 - ATC/CANN 使用系统 `/usr/bin/python3`（3.10），并安装 numpy/scipy/decorator/sympy/psutil/attr/protobuf。
 - 运行脚本需要把 `/usr/local/Ascend/driver/lib64` 等 driver 库加入 `LD_LIBRARY_PATH`。
 - 本次测试使用 Ascend910B2 + CANN 8.5.1；310P 数据为历史参考，未复测。
-
